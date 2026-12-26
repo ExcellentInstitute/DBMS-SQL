@@ -326,8 +326,8 @@ const dbmsBookData = [
                       "<ul>" +
                       "<li><strong>1. It Reads Like Simple English:</strong> In C or Java, you have to write loops and complex brackets just to find data. In SQL, you literally type an English sentence: <code>SELECT Name FROM Students WHERE Marks > 80;</code>!</li>" +
                       "<li><strong>2. Declarative Language (Tell It WHAT You Want, Not HOW to Get It):</strong> SQL is a <em>Declarative</em> language. You simply tell the database <em>what</em> result you want, and the DBMS engine automatically figures out the fastest way to search the hard drive and bring it to you.</li>" +
-                      "<li><strong>3. Case-Insensitive Keywords:</strong> In C, writing <code>Printf</code> with a capital P causes an error[cite: 2]. In SQL, keywords are <strong>NOT case-sensitive</strong>! Writing <code>select * from students;</code> and <code>SELECT * FROM Students;</code> both work identically! However, good programmers always write SQL keywords in <strong>CAPITAL LETTERS</strong> (like <code>SELECT</code>, <code>FROM</code>, <code>WHERE</code>) so the code looks neat and easy to read.</li>" +
-                      "<li><strong>4. Ends with a Semicolon (<code>;</code>):</strong> Just like in C[cite: 2], every complete SQL statement ends with a semicolon <code>;</code> to tell the database engine: <em>'My command is finished, run it now!'</em></li>" +
+                      "<li><strong>3. Case-Insensitive Keywords:</strong> In C, writing <code>Printf</code> with a capital P causes an error. In SQL, keywords are <strong>NOT case-sensitive</strong>! Writing <code>select * from students;</code> and <code>SELECT * FROM Students;</code> both work identically! However, good programmers always write SQL keywords in <strong>CAPITAL LETTERS</strong> (like <code>SELECT</code>, <code>FROM</code>, <code>WHERE</code>) so the code looks neat and easy to read.</li>" +
+                      "<li><strong>4. Ends with a Semicolon (<code>;</code>):</strong> Just like in C, every complete SQL statement ends with a semicolon <code>;</code> to tell the database engine: <em>'My command is finished, run it now!'</em></li>" +
                       "</ul>",
                 codeSnippet: "-- In SQL, two dashes (--) start a comment that the computer ignores!\n\nSELECT Name, Marks \nFROM Students \nWHERE City = 'Surada';",
                 imgSrc: "images/dbms-21-sql-intro.jpg"
@@ -515,5 +515,19 @@ const dbmsBookData = [
                 imgSrc: "images/dbms-32-indexing.jpg"
             }
         ]
+    },
+    {
+        id: "chapter9",
+        title: "Chapter 9: Deep Mode (Interactive SQL & MySQL)",
+        isDeepMode: true,
+        topics: [
+            {
+                heading: "Interactive Step-by-Step SQL & MySQL Course (10 Modules • 32 Lessons)",
+                text: "Practice SQL and MySQL step by step with runnable result tables, dry-run explanations, and interactive quizzes.",
+                codeSnippet: "SELECT Name, Course, Marks\nFROM Students\nWHERE Marks >= 85\nORDER BY Marks DESC;",
+                imgSrc: "images/dbms-21-sql-intro.jpg"
+            }
+        ]
     }
 ];
+
