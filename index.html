@@ -610,6 +610,7 @@
             <h2 onclick="loadDashboard()">Excellent Institute</h2>
         </div>
         <div class="action-btns">
+            <button id="mode-toggle-btn" class="mode-toggle-btn" onclick="toggleStudyMode()">🚀 Deep Mode</button>
             <button onclick="window.print()">🖨️ Print / PDF</button>
         </div>
     </div>
@@ -617,10 +618,12 @@
     <img src="images/logo.png" alt="Watermark" class="watermark-bg" id="watermarkLogo" onerror="this.style.display='none'">
 
     <div class="main-container">
+        <div id="drawer-backdrop" class="drawer-backdrop" onclick="toggleSidebar()"></div>
+
         <div class="sidebar" id="main-sidebar">
             <div class="nav-label">DBMS & SQL Syllabus</div>
             <button class="nav-btn active" onclick="loadDashboard()" id="home-btn">🏠 Dashboard</button>
-            <div id="nav-container" style="display: flex; flex-direction: column; gap: 6px;"></div>
+            <div id="nav-container"></div>
         </div>
 
         <div class="content-area" id="content-display"></div>
@@ -630,14 +633,128 @@
         <img id="lightbox-img" src="" alt="Enlarged view" onclick="toggleZoom(event)">
     </div>
 
-    <!-- Links to your DBMS Data File -->
+    <!-- Links to your DBMS Data Files -->
     <script src="dbms-data.js"></script>
+    <script src="dbms-deep-data.js"></script>
     
     <script>
         const navContainer = document.getElementById('nav-container');
         const contentDisplay = document.getElementById('content-display');
         const sidebar = document.getElementById('main-sidebar');
+        const drawerBackdrop = document.getElementById('drawer-backdrop');
         const progressBar = document.getElementById('reading-progress');
+
+        let currentMode = 'standard'; // 'standard' | 'deep'
+        let currentView = 'dashboard'; // 'dashboard' | 'chapter' | 'deep'
+        let currentChapterIdx = -1;
+        let activeTrackFilter = 'ALL'; // 'ALL' | 'SQL' | 'MYSQL'
+        let flatDeepLessons = [];
+        let currentDeepIdx = 0;
+        const DEEP_STORAGE_KEY = 'ei_dbms_deep_completed_v1';
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function stripHtmlForApp(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/<br\s*\/?>/gi, '\n')
+                .replace(/<\/(p|div|li|tr)>/gi, '\n')
+                .replace(/<[^>]+>/g, '')
+                .replace(/&lt;/g, '<')
+                .replace(/&gt;/g, '>')
+                .replace(/&amp;/g, '&')
+                .replace(/&quot;/g, '"')
+                .replace(/&#39;/g, "'")
+                .replace(/\n{3,}/g, '\n\n')
+                .trim();
+        }
+
+        function buildDeepChapter9() {
+            if (typeof dbmsDeepData === 'undefined' || !Array.isArray(dbmsDeepData) || !dbmsDeepData.length) return null;
+            const allTopics = [];
+
+            dbmsDeepData.forEach(mod => {
+                (mod.lessons || []).forEach(lesson => {
+                    const textParts = [];
+                    const codeParts = [];
+
+                    if (lesson.intro) textParts.push(stripHtmlForApp(lesson.intro));
+                    if (lesson.analogy) textParts.push(`Think of it like this: ${stripHtmlForApp(lesson.analogy)}`);
+
+                    (lesson.sections || []).forEach(sec => {
+                        if (sec.heading) textParts.push(`[${stripHtmlForApp(sec.heading)}]`);
+                        if (sec.text) textParts.push(stripHtmlForApp(sec.text));
+                        if (sec.bullets && sec.bullets.length) {
+                            textParts.push(sec.bullets.map(b => `• ${stripHtmlForApp(b)}`).join('\n'));
+                        }
+                        if (sec.table && sec.table.rows) {
+                            const headers = (sec.table.headers || []).map(stripHtmlForApp).join(' | ');
+                            const rows = sec.table.rows.map(r => r.map(stripHtmlForApp).join(' | ')).join('\n');
+                            textParts.push(`${headers}\n${rows}`);
+                        }
+                        if (sec.code) {
+                            let block = `-- ${sec.codeTitle || 'SQL Example'}\n${sec.code}`;
+                            if (sec.output !== undefined) block += `\n\n-- Output:\n${sec.output}`;
+                            codeParts.push(block);
+                        }
+                        if (sec.dryRun) textParts.push(`Step-by-Step: ${stripHtmlForApp(sec.dryRun)}`);
+                        if (sec.tip) textParts.push(`Pro Tip: ${stripHtmlForApp(sec.tip)}`);
+                    });
+
+                    if (lesson.exercise) {
+                        const ex = lesson.exercise;
+                        let exText = `Practice Check: ${stripHtmlForApp(ex.prompt)}`;
+                        if (ex.type === 'blank' && ex.template) {
+                            let solved = ex.template;
+                            (ex.answers || []).forEach((ans, i) => {
+                                solved = solved.replace(`___${i}___`, ans);
+                            });
+                            exText += `\nAnswer:\n${solved}`;
+                        } else if (ex.type === 'mcq' && ex.options) {
+                            exText += `\nAnswer: ${ex.options[ex.correctIndex]}`;
+                            if (ex.explanation) exText += ` — ${stripHtmlForApp(ex.explanation)}`;
+                        }
+                        textParts.push(exText);
+                    }
+
+                    const combinedCode = codeParts.join('\n\n----------------\n\n');
+                    allTopics.push({
+                        heading: `[${mod.moduleTitle}] ${lesson.title}`,
+                        text: textParts.join('\n\n'),
+                        codeSnippet: combinedCode,
+                        shortcut: combinedCode
+                    });
+                });
+            });
+
+            return {
+                id: "chapter9",
+                title: "Chapter 9: Deep Mode (Interactive SQL & MySQL)",
+                isDeepMode: true,
+                topics: allTopics
+            };
+        }
+
+        // Hydrate Chapter 9 inside dbmsBookData so Flutter's Offline PDF Builder gets all 32 SQL & MySQL lessons
+        if (typeof dbmsBookData !== 'undefined' && Array.isArray(dbmsBookData)) {
+            const deepChapter = buildDeepChapter9();
+            if (deepChapter) {
+                const existingIdx = dbmsBookData.findIndex(ch => ch.id === 'chapter9' || ch.isDeepMode);
+                if (existingIdx !== -1) {
+                    dbmsBookData[existingIdx] = { ...dbmsBookData[existingIdx], ...deepChapter };
+                } else {
+                    dbmsBookData.push(deepChapter);
+                }
+            }
+            window.dbmsBookData = dbmsBookData;
+        }
 
         // Universal Data Hook for Flutter Offline PDF Builder
         function getCourseData() {
@@ -652,81 +769,142 @@
             }));
         }
 
+        function buildStandardSidebarButtons() {
+            navContainer.innerHTML = '';
+            dbmsBookData.forEach((chapter, index) => {
+                const btn = document.createElement('button');
+                btn.className = 'nav-btn note-nav-btn';
+                if (chapter.isDeepMode) {
+                    btn.style.cssText = 'margin-top: 6px; background: var(--primary-light); color: var(--primary); font-weight: 700;';
+                    btn.innerHTML = `🚀 Deep Mode (SQL)`;
+                } else {
+                    btn.innerHTML = `🗄️ ${chapter.title.split(':')[0]}`;
+                }
+                btn.title = chapter.title;
+                btn.onclick = () => loadContent(index, btn);
+                navContainer.appendChild(btn);
+            });
+        }
+
         function initApp() {
             if (typeof dbmsBookData === 'undefined') {
                 contentDisplay.innerHTML = `<h2 style="color:red; text-align:center; padding:50px;">Awaiting Data File (dbms-data.js)...</h2>`;
                 return;
             }
-            dbmsBookData.forEach((chapter, index) => {
-                const btn = document.createElement('button');
-                btn.className = 'nav-btn note-nav-btn';
-                btn.innerHTML = `🗄️ ${chapter.title.split(':')[0]}`; 
-                btn.title = chapter.title;
-                btn.onclick = () => loadContent(index, btn);
-                navContainer.appendChild(btn);
-            });
-            loadEntryScreen(); 
+            buildStandardSidebarButtons();
+
+            // When opened with ?chapter=N from Mobile App (SecurePdfViewer), open it directly
+            // Note: SecurePdfViewer appends &target=<studentId>, so only read ?chapter=
+            const chParam = new URLSearchParams(window.location.search).get('chapter');
+            if (chParam !== null && chParam !== '') {
+                document.body.classList.add('mobile-chapter-mode');
+                const chIdx = parseInt(chParam, 10);
+                if (!isNaN(chIdx) && (dbmsBookData[chIdx] || chIdx >= 8)) {
+                    const btns = document.querySelectorAll('.note-nav-btn');
+                    loadContent(chIdx, btns[chIdx] || null);
+                    return;
+                }
+            }
+            loadDashboard();
+        }
+
+        function syncDrawerBackdrop() {
+            if (!drawerBackdrop) return;
+            const show = window.innerWidth <= 768 && sidebar.classList.contains('deep-sidebar') && !sidebar.classList.contains('collapsed');
+            drawerBackdrop.classList.toggle('show', show);
         }
 
         function toggleSidebar() {
             sidebar.classList.toggle('collapsed');
+            syncDrawerBackdrop();
         }
 
         function loadEntryScreen() {
-            document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
-            progressBar.style.width = '0%';
-
-            let html = `
-            <div class="content-wrapper allow-select" style="text-align: center; margin-top: 3vh;">
-                <span class="chapter-badge">Complete Student Guidebook</span>
-                <h1 style="font-size: 2.8rem; color: var(--primary); margin-bottom: 10px; border: none;">Database Management System (DBMS) & SQL</h1>
-                <p style="font-size: 1.2rem; color: var(--text-muted); margin-bottom: 30px; max-width: 720px; margin-left: auto; margin-right: auto;">
-                    Discover how apps like YouTube, SBI Bank, and school portals store millions of records safely—and learn to talk to databases using SQL!
-                </p>
-                
-                <img src="images/dbms-preview.png" alt="DBMS Course Preview" 
-                     style="width: 100%; max-width: 500px; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.15); border: 2px solid var(--border); margin-bottom: 40px; cursor: zoom-in;" 
-                     onclick="openLightbox(this.src)"
-                     onerror="this.style.display='none'">
-                <br>
-                
-                <button onclick="loadDashboard()" style="background: linear-gradient(135deg, var(--primary), var(--accent)); color: white; border: none; padding: 16px 42px; font-size: 1.2rem; border-radius: 10px; cursor: pointer; font-weight: 700; box-shadow: var(--shadow-lg);">
-                    Enter Database Studio 🚀
-                </button>
-            </div>`;
-            
-            contentDisplay.innerHTML = html;
-            contentDisplay.scrollTop = 0;
+            loadDashboard();
         }
 
         function loadDashboard() {
+            if (currentMode === 'deep') {
+                currentMode = 'standard';
+                const modeBtn = document.getElementById('mode-toggle-btn');
+                if (modeBtn) modeBtn.innerHTML = '🚀 Deep Mode';
+                sidebar.classList.remove('deep-sidebar');
+                restoreStandardSidebar();
+            }
+            currentView = 'dashboard';
+            currentChapterIdx = -1;
+            syncDrawerBackdrop();
+
             document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
-            document.getElementById('home-btn').classList.add('active');
+            document.getElementById('home-btn')?.classList.add('active');
             progressBar.style.width = '0%';
 
+            const deepIdx = dbmsBookData.findIndex(ch => ch.isDeepMode);
+            const totalDeep = (typeof dbmsDeepData !== 'undefined')
+                ? dbmsDeepData.reduce((sum, m) => sum + (m.lessons ? m.lessons.length : 0), 0)
+                : 32;
+            const doneDeep = getCompletedLessons().length;
+            const pctDeep = totalDeep ? Math.min(100, Math.round((doneDeep / totalDeep) * 100)) : 0;
+
             let html = `
-            <div class="content-wrapper allow-select">
+            <div class="content-wrapper clean-canvas allow-select">
                 <div class="hero">
-                    <span class="chapter-badge">Interactive Course Syllabus</span>
-                    <h1>DBMS & SQL Masterclass</h1>
-                    <p>Step-by-step connected lessons from basic data concepts and ER diagrams to Normalization and real-world SQL Queries.</p>
+                    <div>
+                        <h1>DBMS &amp; SQL Masterclass</h1>
+                        <p>Start with Quick Revision Chapters below, or practice all ${totalDeep} interactive SQL &amp; MySQL lessons with outputs &amp; quizzes.</p>
+                    </div>
+                    <div class="hero-actions">
+                        <button class="hero-cta" onclick="document.querySelectorAll('.note-nav-btn')[0]?.click()">📘 Start Chapter 1</button>
+                        ${deepIdx !== -1 ? `<button class="hero-cta ghost" onclick="document.querySelectorAll('.note-nav-btn')[${deepIdx}]?.click()">🚀 ${totalDeep} SQL &amp; MySQL Labs</button>` : ''}
+                    </div>
+                </div>
+
+                <div class="dash-section-head">
+                    <h2>📘 Quick Revision Chapters</h2>
+                    <span>8 Exam-Focused Chapters</span>
                 </div>
                 <div class="dashboard-grid">`;
-            
-            const icons = ['🗄️', '⚖️', '🏗️', '🗺️', '🧹', '💬', '🛠️', '⚡'];
-            if (typeof dbmsBookData !== 'undefined') {
-                dbmsBookData.forEach((chapter, index) => {
-                    let icon = icons[index % icons.length];
-                    html += `
-                        <div class="module-card" onclick="document.querySelectorAll('.note-nav-btn')[${index}].click()">
-                            <div class="card-icon">${icon}</div>
-                            <h3>${chapter.title}</h3>
-                            <span>📚 ${chapter.topics.length} Detailed Lessons</span>
-                        </div>`;
-                });
+
+            dbmsBookData.forEach((chapter, index) => {
+                if (chapter.isDeepMode) return;
+                const num = String(index + 1).padStart(2, '0');
+                const cleanTitle = (chapter.title.split(':')[1] || chapter.title).trim();
+                const previewTopics = (chapter.topics || []).map(t => t.heading).slice(0, 2).join(' • ');
+
+                html += `
+                    <div class="module-card" onclick="document.querySelectorAll('.note-nav-btn')[${index}].click()">
+                        <div class="module-card-top">
+                            <span class="card-badge">Chapter ${num}</span>
+                            <span style="font-size:0.8rem; color:var(--text-muted); font-weight:600;">${chapter.topics.length} Topics →</span>
+                        </div>
+                        <h3>${escapeHtml(cleanTitle)}</h3>
+                        <p>${escapeHtml(previewTopics)}</p>
+                    </div>`;
+            });
+
+            html += `</div>`;
+
+            if (deepIdx !== -1 && dbmsBookData[deepIdx]) {
+                const modCount = (typeof dbmsDeepData !== 'undefined') ? dbmsDeepData.length : 10;
+                html += `
+                <div class="dash-section-head">
+                    <h2>🚀 Deep Mode Interactive SQL &amp; MySQL Labs</h2>
+                    <span>${doneDeep} / ${totalDeep} Completed</span>
+                </div>
+                <div class="dashboard-grid" style="grid-template-columns: 1fr;">
+                    <div class="module-card deep-card" onclick="document.querySelectorAll('.note-nav-btn')[${deepIdx}].click()">
+                        <div class="module-card-top">
+                            <span class="card-badge">SQL &amp; MySQL • ${modCount} Modules</span>
+                            <span style="font-size:0.82rem; color:var(--primary); font-weight:700;">${pctDeep}% Done →</span>
+                        </div>
+                        <h3>${escapeHtml(dbmsBookData[deepIdx].title)}</h3>
+                        <p>Runnable SQL result tables, step-by-step dry runs, fill-in-the-blank challenges, and MCQs across ${totalDeep} hands-on lessons.</p>
+                        <div class="track-bar"><div class="track-bar-fill" style="width:${pctDeep}%"></div></div>
+                    </div>
+                </div>`;
             }
 
-            html += `</div></div>`;
+            html += `</div>`;
             contentDisplay.innerHTML = html;
             contentDisplay.scrollTop = 0;
         }
@@ -741,65 +919,108 @@
         }
 
         function loadContent(index, clickedBtn) {
-            document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
-            if(clickedBtn) clickedBtn.classList.add('active');
-
             const chapter = dbmsBookData[index];
 
+            // Chapter 9 (index 8) or deep-module index opens Deep Mode directly
+            if ((chapter && chapter.isDeepMode) || (!chapter && index >= 8 && typeof dbmsDeepData !== 'undefined')) {
+                if (currentMode === 'deep' && currentView === 'deep' && index === 8) {
+                    return; // Prevent duplicate Flutter WebView calls from resetting scroll
+                }
+                if (currentMode !== 'deep') toggleStudyMode();
+                if (index > 8 && flatDeepLessons.length) {
+                    const targetLesson = flatDeepLessons.findIndex(l => l.mIdx === (index - 9));
+                    if (targetLesson !== -1) loadDeepLesson(targetLesson);
+                }
+                return;
+            }
+            if (!chapter) return;
+
+            // Stop duplicate WebView calls from wiping the DOM and jumping scroll back to top
+            if (
+                currentMode === 'standard' &&
+                currentView === 'chapter' &&
+                currentChapterIdx === index &&
+                contentDisplay.querySelector('.chapter-header')
+            ) {
+                return;
+            }
+
+            // Switch cleanly back from Deep Mode if a standard chapter (0-7) is opened
+            if (currentMode === 'deep') {
+                currentMode = 'standard';
+                const modeBtn = document.getElementById('mode-toggle-btn');
+                if (modeBtn) modeBtn.innerHTML = '🚀 Deep Mode';
+                sidebar.classList.remove('deep-sidebar');
+                restoreStandardSidebar();
+                clickedBtn = document.querySelectorAll('.note-nav-btn')[index];
+            }
+
+            currentView = 'chapter';
+            currentChapterIdx = index;
+
+            document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+            const activeBtn = clickedBtn || document.querySelectorAll('.note-nav-btn')[index];
+            if (activeBtn) activeBtn.classList.add('active');
+
+            const standardCount = dbmsBookData.filter(ch => !ch.isDeepMode).length;
+
             let htmlContent = `
-            <div class="content-wrapper">
+            <div class="content-wrapper clean-canvas">
                 <div class="note-section allow-select">
-                    <span class="chapter-badge">Module ${index + 1} of ${dbmsBookData.length}</span>
-                    <h1>${chapter.title}</h1>`;
-            
+                    <div class="chapter-header">
+                        <span class="chapter-badge">Chapter ${index + 1} of ${standardCount} • ${chapter.topics.length} Topics</span>
+                        <h1>${escapeHtml(chapter.title)}</h1>
+                    </div>`;
+
             chapter.topics.forEach((topic, tIdx) => {
                 htmlContent += `<div class="topic-card">`;
-                htmlContent += `<h3><span>${index + 1}.${tIdx + 1}</span> ${topic.heading}</h3>`;
+                htmlContent += `<h3><span>${index + 1}.${tIdx + 1}</span> ${escapeHtml(topic.heading)}</h3>`;
                 htmlContent += `<p>${topic.text}</p>`;
-                
-                // Display SQL Examples, Diagrams, or Key Rules
-                if(topic.codeSnippet) {
+
+                if (topic.codeSnippet) {
                     const encoded = encodeURIComponent(topic.codeSnippet);
                     htmlContent += `
                     <div class="shortcut-box">
                         <div class="shortcut-header">
-                            <strong>💻 SQL / Database Example:</strong>
+                            <strong>💻 SQL / Database Example</strong>
                             <button class="copy-code-btn" onclick="copySnippet(this, '${encoded}')">📋 Copy</button>
                         </div>
-                        <code>${topic.codeSnippet}</code>
+                        <code>${escapeHtml(topic.codeSnippet)}</code>
                     </div>`;
                 }
 
-                if(topic.imgSrc) {
-                    htmlContent += `<img src="${topic.imgSrc}" alt="${topic.heading}" onclick="openLightbox(this.src)" onerror="this.style.display='none'; this.nextElementSibling.style.display='none';">`;
-                    htmlContent += `<div class="img-caption">Figure: ${topic.heading}</div>`;
+                if (topic.imgSrc) {
+                    htmlContent += `<img src="${topic.imgSrc}" alt="${escapeHtml(topic.heading)}" onclick="openLightbox(this.src)" onerror="this.style.display='none'; this.nextElementSibling.style.display='none';">`;
+                    htmlContent += `<div class="img-caption">Figure ${index + 1}.${tIdx + 1}: ${escapeHtml(topic.heading)} (Tap to zoom)</div>`;
                 }
                 htmlContent += `</div>`;
             });
 
-            // Footer Navigation Buttons (Previous / Dashboard / Next)
+            // Footer Navigation Buttons (hidden in ?chapter=N mobile-chapter-mode)
             htmlContent += `<div class="chapter-footer-nav">`;
             if (index > 0) {
-                htmlContent += `<button class="chapter-nav-btn" onclick="document.querySelectorAll('.note-nav-btn')[${index - 1}].click()">⬅️ Previous Chapter</button>`;
+                htmlContent += `<button class="chapter-nav-btn" onclick="document.querySelectorAll('.note-nav-btn')[${index - 1}].click()">❮ Previous</button>`;
             } else {
-                htmlContent += `<button class="chapter-nav-btn" onclick="loadDashboard()">🏠 Back to Dashboard</button>`;
+                htmlContent += `<button class="chapter-nav-btn" onclick="loadDashboard()">🏠 Dashboard</button>`;
             }
 
             if (index < dbmsBookData.length - 1) {
-                htmlContent += `<button class="chapter-nav-btn" onclick="document.querySelectorAll('.note-nav-btn')[${index + 1}].click()">Next Chapter ➡️</button>`;
+                const nextIsDeep = dbmsBookData[index + 1]?.isDeepMode;
+                htmlContent += `<button class="chapter-nav-btn primary" onclick="document.querySelectorAll('.note-nav-btn')[${index + 1}].click()">${nextIsDeep ? 'Deep Mode 🚀' : 'Next Chapter ❯'}</button>`;
             } else {
-                htmlContent += `<button class="chapter-nav-btn" onclick="loadDashboard()">🎉 Finish & Return to Dashboard</button>`;
+                htmlContent += `<button class="chapter-nav-btn primary" onclick="loadDashboard()">🎉 Finish</button>`;
             }
             htmlContent += `</div>`;
 
             htmlContent += `</div></div>`;
-            
+
             contentDisplay.innerHTML = htmlContent;
             contentDisplay.scrollTop = 0;
             progressBar.style.width = '0%';
-            
-            if(window.innerWidth <= 768) {
+
+            if (window.innerWidth <= 768) {
                 sidebar.classList.add('collapsed');
+                syncDrawerBackdrop();
             }
         }
 
@@ -808,8 +1029,7 @@
             const scrollTop = contentDisplay.scrollTop;
             const scrollHeight = contentDisplay.scrollHeight - contentDisplay.clientHeight;
             if (scrollHeight > 0) {
-                const progress = (scrollTop / scrollHeight) * 100;
-                progressBar.style.width = progress + '%';
+                progressBar.style.width = ((scrollTop / scrollHeight) * 100) + '%';
             } else {
                 progressBar.style.width = '0%';
             }
@@ -819,7 +1039,7 @@
             const img = document.getElementById('lightbox-img');
             img.src = src;
             img.classList.remove('zoomed');
-            document.getElementById('lightbox').style.display = 'block'; 
+            document.getElementById('lightbox').style.display = 'block';
         }
 
         function closeLightbox(e) {
@@ -829,43 +1049,432 @@
         }
 
         function toggleZoom(e) {
-            e.stopPropagation(); 
-            const img = e.target;
-            img.classList.toggle('zoomed');
+            e.stopPropagation();
+            e.target.classList.toggle('zoomed');
         }
 
         let isDown = false, startY, scrollTop;
 
         contentDisplay.addEventListener('mousedown', (e) => {
-            if(e.target.closest('.module-card') || e.target.closest('.chapter-nav-btn') || e.target.closest('.copy-code-btn') || e.target.tagName === 'IMG') return;
+            if (
+                e.target.closest('.module-card') ||
+                e.target.closest('.chapter-nav-btn') ||
+                e.target.closest('.copy-code-btn') ||
+                e.target.closest('.deep-exercise-box') ||
+                e.target.closest('.deep-code-card') ||
+                e.target.closest('.deep-inline-bar') ||
+                e.target.closest('.deep-nav-bar') ||
+                ['IMG', 'INPUT', 'BUTTON', 'TEXTAREA', 'CODE', 'PRE', 'SELECT', 'OPTION'].includes(e.target.tagName)
+            ) return;
             isDown = true;
             startY = e.pageY - contentDisplay.offsetTop;
             scrollTop = contentDisplay.scrollTop;
             let noteSec = contentDisplay.querySelector('.note-section');
-            if(noteSec) noteSec.classList.remove('allow-select');
+            if (noteSec) noteSec.classList.remove('allow-select');
         });
 
         contentDisplay.addEventListener('mouseleave', () => {
             isDown = false;
             let noteSec = contentDisplay.querySelector('.note-section');
-            if(noteSec) noteSec.classList.add('allow-select');
+            if (noteSec) noteSec.classList.add('allow-select');
         });
 
         contentDisplay.addEventListener('mouseup', () => {
             isDown = false;
             let noteSec = contentDisplay.querySelector('.note-section');
-            if(noteSec) noteSec.classList.add('allow-select');
+            if (noteSec) noteSec.classList.add('allow-select');
         });
 
         contentDisplay.addEventListener('mousemove', (e) => {
             if (!isDown) return;
             e.preventDefault();
             const y = e.pageY - contentDisplay.offsetTop;
-            const walk = (y - startY) * 2; 
+            const walk = (y - startY) * 2;
             contentDisplay.scrollTop = scrollTop - walk;
         });
 
-        window.onload = initApp;
+        // ==========================================================
+        // 🚀 DEEP MODE ENGINE (SQL & MYSQL INTERACTIVE TUTORIALS)
+        // ==========================================================
+        function getCompletedLessons() {
+            try { return JSON.parse(localStorage.getItem(DEEP_STORAGE_KEY) || '[]'); }
+            catch (e) { return []; }
+        }
+
+        function markLessonComplete(lessonId) {
+            const done = getCompletedLessons();
+            if (!done.includes(lessonId)) {
+                done.push(lessonId);
+                try { localStorage.setItem(DEEP_STORAGE_KEY, JSON.stringify(done)); } catch (e) {}
+            }
+            updateDeepSidebarState();
+        }
+
+        function toggleStudyMode() {
+            const btn = document.getElementById('mode-toggle-btn');
+            if (currentMode === 'standard') {
+                if (typeof dbmsDeepData === 'undefined' || !Array.isArray(dbmsDeepData) || !dbmsDeepData.length) {
+                    alert("Please ensure 'dbms-deep-data.js' is in the same folder.");
+                    return;
+                }
+                currentMode = 'deep';
+                if (btn) btn.innerHTML = '📘 Quick Notes';
+                sidebar.classList.add('deep-sidebar');
+                if (window.innerWidth <= 768) {
+                    sidebar.classList.add('collapsed');
+                } else {
+                    sidebar.classList.remove('collapsed');
+                }
+                syncDrawerBackdrop();
+                initDeepMode();
+            } else {
+                currentMode = 'standard';
+                if (btn) btn.innerHTML = '🚀 Deep Mode';
+                sidebar.classList.remove('deep-sidebar');
+                syncDrawerBackdrop();
+                restoreStandardSidebar();
+                loadDashboard();
+            }
+        }
+
+        function restoreStandardSidebar() {
+            const homeBtn = document.getElementById('home-btn');
+            if (homeBtn) homeBtn.style.display = 'flex';
+            document.getElementById('deep-progress-wrap')?.remove();
+            buildStandardSidebarButtons();
+        }
+
+        function buildDeepFlatIndex() {
+            flatDeepLessons = [];
+            if (typeof dbmsDeepData === 'undefined') return;
+            dbmsDeepData.forEach((mod, mIdx) => {
+                (mod.lessons || []).forEach((lesson, lIdx) => {
+                    flatDeepLessons.push({
+                        ...lesson,
+                        track: lesson.track || mod.track || 'SQL',
+                        moduleTitle: mod.moduleTitle,
+                        mIdx,
+                        lIdx
+                    });
+                });
+            });
+        }
+
+        function renderDeepSidebar() {
+            navContainer.innerHTML = '';
+            dbmsDeepData.forEach((mod, mIdx) => {
+                const modLessons = flatDeepLessons
+                    .map((l, fIdx) => ({ l, fIdx }))
+                    .filter(item => item.l.mIdx === mIdx && (activeTrackFilter === 'ALL' || item.l.track === activeTrackFilter));
+                if (!modLessons.length) return;
+
+                const isCurrentMod = flatDeepLessons[currentDeepIdx]?.mIdx === mIdx;
+                const group = document.createElement('div');
+                group.className = 'acc-group';
+
+                const header = document.createElement('button');
+                header.className = 'acc-header' + (isCurrentMod ? ' open' : '');
+                header.id = `acc-hdr-${mIdx}`;
+                header.innerHTML = `<span>${escapeHtml(mod.moduleTitle)}</span><span class="acc-arrow">▶</span>`;
+
+                const body = document.createElement('div');
+                body.className = 'acc-body' + (isCurrentMod ? ' open' : '');
+                body.id = `acc-body-${mIdx}`;
+
+                header.onclick = () => {
+                    header.classList.toggle('open');
+                    body.classList.toggle('open');
+                };
+
+                modLessons.forEach(({ l, fIdx }) => {
+                    const subBtn = document.createElement('button');
+                    subBtn.className = 'sub-nav-btn' + (fIdx === currentDeepIdx ? ' active' : '');
+                    subBtn.id = `deep-btn-${fIdx}`;
+                    subBtn.dataset.lessonId = l.id;
+                    subBtn.innerHTML = `<span>${fIdx + 1}. ${escapeHtml(l.title)}</span><span class="done-tick"></span>`;
+                    subBtn.onclick = () => loadDeepLesson(fIdx);
+                    body.appendChild(subBtn);
+                });
+
+                group.appendChild(header);
+                group.appendChild(body);
+                navContainer.appendChild(group);
+            });
+            updateDeepSidebarState();
+        }
+
+        function initDeepMode() {
+            buildDeepFlatIndex();
+            const homeBtn = document.getElementById('home-btn');
+            if (homeBtn) homeBtn.style.display = 'none';
+
+            document.getElementById('deep-progress-wrap')?.remove();
+            const progWrap = document.createElement('div');
+            progWrap.id = 'deep-progress-wrap';
+            progWrap.className = 'deep-progress-wrap';
+            progWrap.innerHTML = `
+                <button class="nav-btn" style="padding:8px 10px; margin-bottom:8px; background:#ffffff; border:1px solid var(--border); color:var(--primary); font-size:0.84rem;" onclick="toggleStudyMode()">⬅️ Back to Quick Chapters</button>
+                <div class="deep-progress-text">
+                    <span>SQL &amp; MySQL Progress</span>
+                    <span id="deep-prog-label">0%</span>
+                </div>
+                <div class="deep-progress-track">
+                    <div class="deep-progress-fill" id="deep-prog-fill"></div>
+                </div>`;
+            navContainer.parentNode.insertBefore(progWrap, navContainer);
+
+            renderDeepSidebar();
+            loadDeepLesson(0);
+        }
+
+        function openDeepTrack(track) {
+            activeTrackFilter = track || 'ALL';
+            const firstMatch = flatDeepLessons.findIndex(l => activeTrackFilter === 'ALL' || l.track === activeTrackFilter);
+            const targetIdx = firstMatch !== -1 ? firstMatch : 0;
+            renderDeepSidebar();
+            loadDeepLesson(targetIdx);
+        }
+
+        function updateDeepSidebarState() {
+            const done = getCompletedLessons();
+            const total = flatDeepLessons.length || 1;
+            const pct = Math.round((done.filter(id => flatDeepLessons.some(l => l.id === id)).length / total) * 100);
+            const fill = document.getElementById('deep-prog-fill');
+            const label = document.getElementById('deep-prog-label');
+            if (fill) fill.style.width = pct + '%';
+            if (label) label.innerText = `${pct}%`;
+
+            document.querySelectorAll('.sub-nav-btn').forEach(btn => {
+                const tick = btn.querySelector('.done-tick');
+                if (tick) tick.innerText = done.includes(btn.dataset.lessonId) ? '✅' : '';
+            });
+        }
+
+        function loadDeepLesson(idx) {
+            if (idx < 0 || idx >= flatDeepLessons.length) return;
+            currentView = 'deep';
+            currentDeepIdx = idx;
+            const lesson = flatDeepLessons[idx];
+
+            renderDeepSidebar();
+
+            const prevDisabled = idx === 0 ? 'disabled' : '';
+            const nextDisabled = idx === flatDeepLessons.length - 1 ? 'disabled' : '';
+            const renderNavBar = (extraClass) => `
+                <div class="deep-nav-bar ${extraClass || ''}">
+                    <button class="deep-step-btn" ${prevDisabled} onclick="loadDeepLesson(${idx - 1})">❮ Prev</button>
+                    <span class="deep-nav-bar-count" style="font-size:0.84rem; color:var(--text-muted); font-weight:700;">Lesson ${idx + 1} / ${flatDeepLessons.length}</span>
+                    <button class="deep-step-btn primary" ${nextDisabled} onclick="markLessonComplete('${lesson.id}'); loadDeepLesson(${idx + 1})">Next ❯</button>
+                </div>`;
+
+            const jumpOptions = dbmsDeepData.map((mod, mIdx) => {
+                const opts = flatDeepLessons
+                    .map((l, fIdx) => (l.mIdx === mIdx && (activeTrackFilter === 'ALL' || l.track === activeTrackFilter))
+                        ? `<option value="${fIdx}" ${fIdx === idx ? 'selected' : ''}>${fIdx + 1}. ${escapeHtml(l.title)}</option>`
+                        : '')
+                    .join('');
+                return opts ? `<optgroup label="${escapeHtml(mod.moduleTitle)}">${opts}</optgroup>` : '';
+            }).join('');
+
+            const doneList = getCompletedLessons();
+            const doneCount = doneList.filter(id => flatDeepLessons.some(l => l.id === id)).length;
+            const pctNow = Math.round((doneCount / (flatDeepLessons.length || 1)) * 100);
+
+            let html = `<div class="content-wrapper clean-canvas"><div class="note-section allow-select">`;
+            html += renderNavBar('');
+            html += `
+            <div class="deep-inline-bar">
+                <div class="deep-inline-top">
+                    <div class="deep-track-pills">
+                        <button class="deep-track-pill ${activeTrackFilter === 'ALL' ? 'active' : ''}" onclick="openDeepTrack('ALL')">All (${flatDeepLessons.length})</button>
+                        <button class="deep-track-pill ${activeTrackFilter === 'SQL' ? 'active' : ''}" onclick="openDeepTrack('SQL')">SQL</button>
+                        <button class="deep-track-pill ${activeTrackFilter === 'MYSQL' ? 'active' : ''}" onclick="openDeepTrack('MYSQL')">MySQL</button>
+                    </div>
+                    <select class="deep-lesson-select" onchange="loadDeepLesson(Number(this.value))" aria-label="Jump to lesson">
+                        ${jumpOptions}
+                    </select>
+                </div>
+                <div class="deep-inline-progress">
+                    <div class="deep-progress-track">
+                        <div class="deep-progress-fill" style="width:${pctNow}%;"></div>
+                    </div>
+                    <span>${doneCount} / ${flatDeepLessons.length} Done (${pctNow}%)</span>
+                </div>
+            </div>
+            <div class="chapter-header">
+                <span class="card-badge ${lesson.track}">${lesson.track} • ${escapeHtml(lesson.moduleTitle)}</span>
+                <h1>${idx + 1}. ${escapeHtml(lesson.title)}</h1>
+            </div>
+            <div class="topic-card">`;
+
+            if (lesson.intro) html += `<p>${lesson.intro}</p>`;
+            if (lesson.analogy) html += `<div class="deep-analogy"><strong>💡 Think of it like this:</strong> ${lesson.analogy}</div>`;
+
+            (lesson.sections || []).forEach((sec, sIdx) => {
+                if (sec.heading) html += `<h3 style="margin-top:20px;">${sec.heading}</h3>`;
+                if (sec.text) html += `<p>${sec.text}</p>`;
+                if (sec.bullets && sec.bullets.length) {
+                    html += `<ul>${sec.bullets.map(b => `<li>${b}</li>`).join('')}</ul>`;
+                }
+                if (sec.table) {
+                    html += `<div class="table-scroll"><table class="deep-table"><thead><tr>${sec.table.headers.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>`;
+                    sec.table.rows.forEach(r => {
+                        html += `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`;
+                    });
+                    html += `</tbody></table></div>`;
+                }
+                if (sec.code) {
+                    const outId = `deep-out-${idx}-${sIdx}`;
+                    const preId = `deep-pre-${idx}-${sIdx}`;
+                    html += `
+                    <div class="deep-code-card">
+                        <div class="deep-code-header">
+                            <span>🗄️ ${escapeHtml(sec.codeTitle || 'SQL Query')}</span>
+                            <div class="deep-code-actions">
+                                <button class="deep-mini-btn" onclick="copyDeepCode('${preId}', this)">📋 Copy</button>
+                                ${sec.output !== undefined ? `<button class="deep-mini-btn run-btn" onclick="toggleDeepOutput('${outId}')">▶ Run &amp; Output</button>` : ''}
+                            </div>
+                        </div>
+                        <pre class="deep-code-pre" id="${preId}"><code>${escapeHtml(sec.code)}</code></pre>
+                        ${sec.output !== undefined ? `
+                        <div class="deep-output-box" id="${outId}">
+                            <div style="color:#94a3b8; font-size:0.78rem; margin-bottom:6px;">SQL RESULT OUTPUT:</div>
+                            <pre style="margin:0; white-space:pre;">${escapeHtml(sec.output)}</pre>
+                            ${sec.dryRun ? `<div class="deep-dryrun"><strong>🔍 Step-by-Step Dry Run:</strong><br>${sec.dryRun}</div>` : ''}
+                        </div>` : ''}
+                    </div>`;
+                }
+                if (sec.tip) html += `<div class="deep-tip-box"><strong>✅ Pro Tip:</strong> ${sec.tip}</div>`;
+            });
+
+            if (lesson.exercise) {
+                html += renderDeepExercise(lesson.id, lesson.exercise);
+            }
+
+            html += `</div>`;
+            html += renderNavBar('deep-nav-bar-bottom');
+            html += `</div></div>`;
+
+            contentDisplay.innerHTML = html;
+            contentDisplay.scrollTop = 0;
+            progressBar.style.width = '0%';
+
+            if (window.innerWidth <= 768) {
+                sidebar.classList.add('collapsed');
+                syncDrawerBackdrop();
+            }
+        }
+
+        function renderDeepExercise(lessonId, ex) {
+            if (ex.type === 'blank') {
+                let codeHtml = escapeHtml(ex.template);
+                ex.answers.forEach((ans, i) => {
+                    codeHtml = codeHtml.replace(`___${i}___`, `<input type="text" class="deep-blank-input" id="ex-blank-${i}" placeholder="?" autocomplete="off">`);
+                });
+                return `
+                <div class="deep-exercise-box">
+                    <h4>🧪 Try Yourself: ${escapeHtml(ex.prompt)}</h4>
+                    <div class="deep-blank-code">${codeHtml}</div>
+                    <div class="deep-ex-btns">
+                        <button class="deep-step-btn primary" onclick="checkDeepBlanks('${lessonId}')">✔ Check Answer</button>
+                        <button class="deep-mini-btn" onclick="document.getElementById('deep-ex-hint').style.display='block'">💡 Hint</button>
+                        <button class="deep-mini-btn" onclick="revealDeepBlanks()">👁 Show Answer</button>
+                    </div>
+                    <p id="deep-ex-hint" style="display:none; color:#0369a1; margin-top:10px;"><strong>Hint:</strong> ${escapeHtml(ex.hint)}</p>
+                    <div id="deep-ex-feedback" class="deep-ex-feedback"></div>
+                </div>`;
+            }
+
+            if (ex.type === 'mcq') {
+                const optsHtml = ex.options.map((opt, i) =>
+                    `<button class="deep-mcq-opt" onclick="checkDeepMcq('${lessonId}', ${i}, ${ex.correctIndex}, this)">${escapeHtml(opt)}</button>`
+                ).join('');
+                return `
+                <div class="deep-exercise-box">
+                    <h4>🧪 SQL Challenge: ${escapeHtml(ex.prompt)}</h4>
+                    ${ex.code ? `<pre class="deep-code-pre" style="border-radius:8px; background:#1e293b; margin:12px 0;"><code>${escapeHtml(ex.code)}</code></pre>` : ''}
+                    <div>${optsHtml}</div>
+                    <div id="deep-ex-feedback" class="deep-ex-feedback"></div>
+                </div>`;
+            }
+            return '';
+        }
+
+        function checkDeepBlanks(lessonId) {
+            const ex = flatDeepLessons[currentDeepIdx].exercise;
+            let allCorrect = true;
+            ex.answers.forEach((ans, i) => {
+                const inp = document.getElementById(`ex-blank-${i}`);
+                const val = (inp.value || '').trim().replace(/\s+/g, ' ');
+                // Case-insensitive check for SQL keywords (keeps exact match for quoted strings/symbols)
+                const isMatch = val.toLowerCase() === ans.toLowerCase();
+                if (isMatch) {
+                    inp.style.borderColor = '#16a34a';
+                    inp.style.background = '#dcfce7';
+                } else {
+                    inp.style.borderColor = '#ef4444';
+                    inp.style.background = '#fee2e2';
+                    allCorrect = false;
+                }
+            });
+            const fb = document.getElementById('deep-ex-feedback');
+            if (allCorrect) {
+                fb.style.color = '#16a34a';
+                fb.innerHTML = '🎉 Correct! Lesson marked as completed.';
+                markLessonComplete(lessonId);
+            } else {
+                fb.style.color = '#ef4444';
+                fb.innerHTML = '❌ Not quite! Check the red box(es) or click Hint.';
+            }
+        }
+
+        function revealDeepBlanks() {
+            const ex = flatDeepLessons[currentDeepIdx].exercise;
+            ex.answers.forEach((ans, i) => {
+                const inp = document.getElementById(`ex-blank-${i}`);
+                inp.value = ans;
+                inp.style.borderColor = '#0284c7';
+                inp.style.background = '#e0f2fe';
+            });
+        }
+
+        function checkDeepMcq(lessonId, picked, correct, btnEl) {
+            const ex = flatDeepLessons[currentDeepIdx].exercise;
+            const fb = document.getElementById('deep-ex-feedback');
+            document.querySelectorAll('.deep-mcq-opt').forEach(b => b.disabled = true);
+            if (picked === correct) {
+                btnEl.classList.add('correct');
+                fb.style.color = '#16a34a';
+                fb.innerHTML = `🎉 Correct! ${escapeHtml(ex.explanation || '')}`;
+                markLessonComplete(lessonId);
+            } else {
+                btnEl.classList.add('wrong');
+                document.querySelectorAll('.deep-mcq-opt')[correct].classList.add('correct');
+                fb.style.color = '#ef4444';
+                fb.innerHTML = `❌ Incorrect. ${escapeHtml(ex.explanation || '')}`;
+            }
+        }
+
+        function toggleDeepOutput(id) {
+            const el = document.getElementById(id);
+            if (el) el.classList.toggle('show');
+        }
+
+        function copyDeepCode(preId, btn) {
+            const text = document.getElementById(preId).innerText;
+            navigator.clipboard.writeText(text).then(() => {
+                const old = btn.innerText;
+                btn.innerText = '✅ Copied';
+                setTimeout(() => { btn.innerText = old; }, 1500);
+            });
+        }
+
+        window.loadContent = loadContent;
+        window.loadDeepLesson = loadDeepLesson;
+        window.loadDashboard = loadDashboard;
+        window.getCourseData = getCourseData;
+
+        initApp();
     </script>
 </body>
 </html>
