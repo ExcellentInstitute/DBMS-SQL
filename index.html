@@ -492,6 +492,49 @@
             z-index: 1; border-radius: 50%; object-fit: cover;
         }
 
+        /* --- Dark Mode Theme --- */
+        body.dark-mode {
+            --primary: #818cf8;
+            --primary-dark: #c7d2fe;
+            --primary-light: rgba(99, 102, 241, 0.22);
+            --accent: #6366f1;
+            --accent-soft: rgba(99, 102, 241, 0.14);
+            --surface: #1e293b;
+            --background: #0f172a;
+            --text-main: #f8fafc;
+            --text-body: #cbd5e1;
+            --text-muted: #94a3b8;
+            --border: #334155;
+            --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+            --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.45);
+        }
+        body.dark-mode .bridge-callout { background: rgba(99, 102, 241, 0.16); color: #e0e7ff; }
+        body.dark-mode .analogy-box,
+        body.dark-mode .deep-analogy { background: rgba(234, 179, 8, 0.14); color: #fef08a; }
+        body.dark-mode .deep-tip-box { background: rgba(22, 163, 74, 0.16); color: #bbf7d0; }
+        body.dark-mode .module-card.deep-card { background: linear-gradient(180deg, #1e293b 0%, rgba(99, 102, 241, 0.16) 100%); }
+        body.dark-mode .deep-table th { background: #3730a3; color: #ffffff; }
+        body.dark-mode .card-badge.SQL { background: rgba(99, 102, 241, 0.25); color: #c7d2fe; }
+        body.dark-mode .card-badge.MYSQL { background: rgba(14, 165, 233, 0.22); color: #7dd3fc; }
+        body.dark-mode .deep-mcq-opt.correct { background: rgba(22, 163, 74, 0.25); color: #bbf7d0; }
+        body.dark-mode .deep-mcq-opt.wrong { background: rgba(239, 68, 68, 0.25); color: #fecaca; }
+        body.dark-mode .deep-blank-input { background: #0f172a; color: #f8fafc; }
+        body.dark-mode .deep-progress-wrap .nav-btn { background: #0f172a !important; color: var(--primary) !important; }
+        body.dark-mode .chapter-nav-btn.primary:hover,
+        body.dark-mode .deep-step-btn.primary:hover:not(:disabled) { background: #4338ca; color: #ffffff; }
+        body.dark-mode #deep-ex-hint { color: #7dd3fc !important; }
+
+        .theme-icon-btn { padding: 7px 11px !important; font-size: 0.95rem !important; }
+        .floating-theme-btn {
+            display: none; position: fixed; top: 12px; right: 12px; z-index: 980;
+            width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--border);
+            background: var(--surface); color: var(--text-main); font-size: 1.05rem;
+            cursor: pointer; box-shadow: var(--shadow-md); align-items: center; justify-content: center;
+        }
+        body.mobile-chapter-mode .floating-theme-btn { display: inline-flex; }
+        body.mobile-chapter-mode .chapter-header { padding-right: 58px; }
+        @media print { .floating-theme-btn { display: none !important; } }
+
         /* Clean Single-Chapter Mode inside Flutter SecurePdfViewer (?chapter=N) */
         body.mobile-chapter-mode .header,
         body.mobile-chapter-mode #main-sidebar,
@@ -610,10 +653,12 @@
             <h2 onclick="loadDashboard()">Excellent Institute</h2>
         </div>
         <div class="action-btns">
+            <button id="theme-toggle-btn" class="theme-icon-btn" onclick="toggleDarkMode()" title="Toggle Dark / Light Mode" aria-label="Toggle Dark / Light Mode">🌙</button>
             <button id="mode-toggle-btn" class="mode-toggle-btn" onclick="toggleStudyMode()">🚀 Deep Mode</button>
             <button onclick="window.print()">🖨️ Print / PDF</button>
         </div>
     </div>
+    <button id="floating-theme-btn" class="floating-theme-btn" onclick="toggleDarkMode()" title="Toggle Dark / Light Mode" aria-label="Toggle Dark / Light Mode">🌙</button>
 
     <img src="images/logo.png" alt="Watermark" class="watermark-bg" id="watermarkLogo" onerror="this.style.display='none'">
 
@@ -786,7 +831,32 @@
             });
         }
 
+        function syncThemeButtons() {
+            const icon = document.body.classList.contains('dark-mode') ? '☀️' : '🌙';
+            const hdrBtn = document.getElementById('theme-toggle-btn');
+            const fltBtn = document.getElementById('floating-theme-btn');
+            if (hdrBtn) hdrBtn.textContent = icon;
+            if (fltBtn) fltBtn.textContent = icon;
+        }
+
+        function applySavedTheme() {
+            try {
+                if (localStorage.getItem('excellent_theme') === 'dark') {
+                    document.body.classList.add('dark-mode');
+                }
+            } catch (e) {}
+            syncThemeButtons();
+        }
+
+        function toggleDarkMode() {
+            const isDark = document.body.classList.toggle('dark-mode');
+            try { localStorage.setItem('excellent_theme', isDark ? 'dark' : 'light'); } catch (e) {}
+            syncThemeButtons();
+        }
+        window.toggleDarkMode = toggleDarkMode;
+
         function initApp() {
+            applySavedTheme();
             if (typeof dbmsBookData === 'undefined') {
                 contentDisplay.innerHTML = `<h2 style="color:red; text-align:center; padding:50px;">Awaiting Data File (dbms-data.js)...</h2>`;
                 return;
